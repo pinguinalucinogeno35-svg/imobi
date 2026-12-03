@@ -29,6 +29,18 @@ O backend usa Sites/Cloudflare, D1 para os cadastros e R2 para as imagens. Esta 
 
 O painel fica em `/admin/` ou `/admin/index.html`. O site público continua aberto. O servidor confia nos cabeçalhos de identidade injetados pela plataforma Sites. Em outro provedor, substitua essa autenticação por uma sessão verificada no servidor; nunca exponha este backend em um host que aceite esses cabeçalhos diretamente do visitante.
 
+## Publicação na Cloudflare (Workers + D1)
+
+```bash
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run deploy:cloudflare
+```
+
+O script `scripts/cloudflare-deploy.mjs` faz o build, cria o banco D1 `torre-site-db` se não existir, aplica as migrações de `drizzle/` e publica o Worker `torre-site`. O token da Cloudflare precisa das permissões **Workers Scripts: Edit** e **D1: Edit** na conta.
+
+- Depois da primeira publicação, cadastre `ARBO_API_TOKEN` como **Secret** do Worker (painel da Cloudflare → Workers → torre-site → Settings → Variables and Secrets). As publicações seguintes preservam esse segredo.
+- Um gatilho agendado (cron) sincroniza os imóveis da Arbo a cada 30 minutos.
+- O painel `/admin` fica **bloqueado** nesta hospedagem: o Worker descarta os cabeçalhos `oai-*`, que fora da plataforma Sites poderiam ser forjados por qualquer visitante. Para reativá-lo é preciso um login próprio (por exemplo, Cloudflare Access). O armazenamento de fotos (R2) não é configurado.
+
 ## Funcionalidades
 
 - Lista com busca por código, título e bairro; filtros por finalidade e situação.
