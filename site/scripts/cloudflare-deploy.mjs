@@ -21,7 +21,8 @@ const findDatabase = () => JSON.parse(run(['d1', 'list', '--json'], { capture: t
 const build = spawnSync(process.execPath, [fileURLToPath(new URL('./run-framework.mjs', import.meta.url)), 'build'], { cwd: root, stdio: 'inherit' });
 if (build.status !== 0) throw new Error('O build falhou.');
 
-let db = findDatabase();
+// CF_D1_ID: banco já existente (dispensa a permissão de D1 no token). CF_SKIP_MIGRATIONS=1: migrações já aplicadas.
+let db = process.env.CF_D1_ID ? { uuid: process.env.CF_D1_ID } : findDatabase();
 if (!db) { run(['d1', 'create', database]); db = findDatabase(); }
 if (!db) throw new Error('Não foi possível criar o banco D1.');
 
@@ -36,5 +37,5 @@ settings.workers_dev = true;
 settings.keep_vars = true;
 writeFileSync(config, JSON.stringify(settings));
 
-run(['d1', 'migrations', 'apply', database, '--remote', '--config', config]);
+if (process.env.CF_SKIP_MIGRATIONS !== '1') run(['d1', 'migrations', 'apply', database, '--remote', '--config', config]);
 run(['deploy', '--config', config]);
