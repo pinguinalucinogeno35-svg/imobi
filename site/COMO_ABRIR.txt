@@ -1,0 +1,21 @@
+TORRE — COMO ABRIR A PRÉVIA
+
+1. Extraia o ZIP completo. Não abra apenas um arquivo dentro do ZIP.
+2. Entre na pasta Torre_Site_Liquid_Glass.
+3. Abra ABRIR-ADMIN.html com dois cliques para testar o painel.
+4. Abra ABRIR-SITE.html para visualizar o site.
+
+Mantenha a pasta public e todos os seus arquivos juntos.
+Não é necessário instalar Node.js para essa demonstração.
+
+As alterações da demonstração são locais e não atualizam o site real.
+Se o navegador bloquear o armazenamento, o painel avisa que as alterações
+serão perdidas ao fechar ou recarregar a página.
+
+Para usar um servidor local e compartilhar a mesma prévia entre as abas:
+python -m http.server 8000 --directory public
+Painel: http://localhost:8000/admin/index.html?demo=1
+Site: http://localhost:8000/index.html?demo=1
+
+O uso real pela equipe exige ativação do servidor e e-mails autorizados.
+Leia README.md para instalação e docs/CADASTRO_IMOVEIS.md para preenchimento.
