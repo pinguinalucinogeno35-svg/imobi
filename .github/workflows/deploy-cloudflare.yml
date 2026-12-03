@@ -1,0 +1,39 @@
+name: Publicar site na Cloudflare
+
+# Publica a pasta site/ como Worker "torre-site". Requer o segredo CLOUDFLARE_API_TOKEN
+# no repositório (Settings > Secrets and variables > Actions).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/crm-api-site-integration-qo16qg]
+    paths: ['site/**', '.github/workflows/deploy-cloudflare.yml']
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --test tests/*.test.mjs
+      - run: npm run deploy:cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 43b0b48b9f8b2fc7119ec1af6de545db
+          # Banco D1 torre-site-db, já criado e com as migrações aplicadas.
+          CF_D1_ID: 0149ade3-4c40-40cf-9991-5126df35457b
+          CF_SKIP_MIGRATIONS: '1'
+          WRANGLER_SEND_METRICS: 'false'
