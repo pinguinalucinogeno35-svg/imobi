@@ -91,3 +91,15 @@ test('sincronização manual é restrita à equipe e informa erro de token',asyn
   resetArboThrottle();const bad=await handleAPI(new Request('https://torre.test/api/admin/arbo/sync',{method:'POST',headers:staff}),{...env,ARBO_API_TOKEN:'errado'});assert.equal(bad.status,502);assert.match((await bad.json()).error,/recusou o token/);
   assert.equal((await catalog()).length,2,'falha na sincronização não apaga o catálogo');
 });
+
+test('descrição do CRM recupera as quebras de linha perdidas',async()=>{
+  const {tidyDescription}=await import('../lib/arbo.ts');
+  const out=tidyDescription('2 quartos sendo 1 Suíte67 m2. Nascente.Piso porcelanato em todos os ambientes1 Garagem cobertaINFRAESTRUTURAPortaria 24hPrédio com lazer. Fale no WhatsApp<br>Valor:R$600.000,00');
+  assert.equal(out,'2 quartos sendo 1 Suíte\n67 m2. Nascente. Piso porcelanato em todos os ambientes\n1 Garagem coberta\nINFRAESTRUTURA\nPortaria 24h\nPrédio com lazer. Fale no WhatsApp\nValor: R$600.000,00');
+  assert.equal(tidyDescription('Apartamento com 3 dormitórios, sendo 1 suíte. Área de 67 m2 e R$ 1.200,50.'),'Apartamento com 3 dormitórios, sendo 1 suíte. Área de 67 m2 e R$ 1.200,50.');
+});
+test('descrição preserva sites e e-mails',async()=>{
+  const {tidyDescription}=await import('../lib/arbo.ts');
+  const t='Veja em www.torre.com.br ou contato@torre.com.br. Visite!';
+  assert.equal(tidyDescription(t),t);
+});

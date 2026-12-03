@@ -22,6 +22,22 @@ const positive = (value: unknown) => { const n = Number(value); return value !==
 const count = (value: unknown) => { const n = Number(value); return value !== null && value !== undefined && value !== '' && Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null; };
 const yes = (value: unknown) => (value === true ? 'sim' : 'informar');
 
+// Muitas descrições chegam do CRM sem as quebras de linha ("1 suíte67 m²", "cobertaINFRAESTRUTURAPortaria").
+// Recupera as quebras nos pontos em que duas palavras ficaram coladas.
+const KEEP_JOINED = /WhatsApp|YouTube|iPhone|iPad|PlayStation|AirBnb|AirBnB|LinkedIn|McDonald|kWh|mAh/g;
+export function tidyDescription(value: unknown) {
+  const kept: string[] = [];
+  return text(value, 10000)
+    .replace(/<\s*(br|\/p|\/div|\/li)\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').replace(/\r\n?/g, '\n')
+    .replace(KEEP_JOINED, m => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; })
+    .replace(/([a-zà-ÿ])([A-ZÀ-Ý])/g, '$1\n$2')
+    .replace(/([A-ZÀ-Ý]{3,})([A-ZÀ-Ý][a-zà-ÿ]{2,})/g, '$1\n$2')
+    .replace(/([a-zà-ÿ]{3,})(\d)/g, '$1\n$2')
+    .replace(/([!?;,])([A-Za-zÀ-ÿ])/g, '$1 $2').replace(/([a-zà-ÿ\d][.:])([A-ZÀ-Ý])/g, '$1 $2')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)])
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function configured(env: any) { return !!String(env?.ARBO_API_TOKEN || '').trim(); }
 
 /** Converte um imóvel da Arbo no formato público que o catálogo do site já usa. Retorna null se não puder ser divulgado. */
@@ -55,7 +71,7 @@ export function arboToPublic(item: any) {
     cond: positive(item.valor_condominio), iptu, iptuPeriod: iptu === null ? 'consultar' : 'informado', otherFees: null,
     features: traits.filter(t => !CONDO_HINTS.test(t)), condoFeatures: traits.filter(t => CONDO_HINTS.test(t)),
     furnished: yes(item.mobiliado), financing: yes(item.financiamento), exchange: yes(item.permuta),
-    description: text(item.descricao, 10000),
+    description: tidyDescription(item.descricao),
     images: photos.map(f => f.full), thumbs: photos.map(f => f.thumb || f.full), imageCaptions: photos.map(() => ''),
     videoUrl: safeHttps(item.url_video), tourUrl: safeHttps(item.url_tour), url: '',
     // Rua, número, coordenadas, corretor e proprietário nunca são divulgados.
@@ -69,7 +85,7 @@ export function arboSummary(p: any) {
   const s: any = { partial: true };
   for (const key of SUMMARY_FIELDS) s[key] = p[key];
   // Na listagem basta a miniatura da capa (endereço curto); a galeria vem na ficha.
-  s.images = p.thumbs.slice(0, 1); s.imageCaptions = p.imageCaptions.slice(0, 1);
+  s.images = p.thumbs.slice(0, 1); if (p.images[0] && p.images[0] !== s.images[0]) s.cover = p.images[0]; s.imageCaptions = p.imageCaptions.slice(0, 1);
   return s;
 }
 

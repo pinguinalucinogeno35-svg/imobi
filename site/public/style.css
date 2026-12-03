@@ -53,3 +53,5 @@ header nav .instagram-link:hover,header nav .instagram-link:focus-visible{color:
 .detail-tags{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 24px}.detail-tags span{padding:7px 12px;border:1px solid var(--line);border-radius:20px;font-size:11px}.detail-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:25px}.catalog-demo{padding:12px 20px;background:#fff3dc;color:#75571d;text-align:center;font-size:12px}
 
 .more{grid-column:1/-1;display:flex;justify-content:center;padding:18px 0 4px}
+
+.cardimage.noimg{background:#eef0f2}.cardimage.noimg img{visibility:hidden}.cardimage.noimg>a::after{content:'Foto em breve';position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase}
