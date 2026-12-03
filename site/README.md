@@ -56,12 +56,14 @@ O catálogo lê os imóveis da **API Imóveis** da Arbo ([documentação](https:
 | Variável de ambiente (servidor) | Função |
 | --- | --- |
 | `ARBO_API_TOKEN` | Token da integração "API Imóveis" criada no CRM em Integrações. Configure como segredo; nunca no JavaScript público. Sem ele, o site segue com a base inicial e o painel. |
-| `ARBO_CACHE_MINUTES` | Opcional. Intervalo de atualização do catálogo (padrão 15 minutos). |
+| `ARBO_CACHE_MINUTES` | Opcional. Intervalo de atualização do catálogo (padrão 30 minutos). |
 | `ARBO_API_URL` | Opcional. Endereço da API (padrão `https://app-integracao.arboimoveis.com/api`). |
 
-- Só entram imóveis **ativos e publicados** no CRM, de venda, locação ou ambos.
-- Uma cópia fica na tabela `arbo_properties` (migração `drizzle/0001_*.sql`). Se a Arbo estiver fora do ar, o site continua mostrando a última cópia boa.
-- Rua, número, CEP, coordenadas, corretor e proprietário **não** são enviados ao site. As fotos são carregadas direto do endereço da Arbo.
+- Só entram imóveis **ativos e publicados** no CRM, de venda, locação ou ambos (a Torre tinha 1.080 em dez/2026).
+- Uma cópia fica na tabela `arbo_properties` (migração `drizzle/0001_*.sql`). `GET /api/catalog` devolve a lista resumida (capa, título, valores e números); `GET /api/catalog/<código>` devolve a ficha completa, buscada só quando o visitante abre o imóvel. O site mostra 24 por vez, com "Ver mais imóveis".
+- A cópia vale 30 minutos. Depois disso o visitante continua recebendo a cópia existente na hora, e a atualização roda em segundo plano (22 páginas da Arbo, 6 por vez). Se a Arbo estiver fora do ar, o site segue com a última cópia boa. Só a primeira carga, com o banco vazio, espera a Arbo; prefira dispará-la pelo `sync` abaixo logo após publicar.
+- Rua, número, CEP, coordenadas, corretor e proprietário **não** são enviados ao site. As fotos são carregadas direto do endereço da Arbo, na versão com marca d'água quando existe.
+- Empreendimentos e lançamentos sem valor de venda usam o menor preço da faixa, exibido como "A partir de".
 - Um cadastro do painel com o mesmo código do CRM tem prioridade: publicado substitui o da Arbo; pausado, reservado ou arquivado o oculta.
 - `POST /api/admin/arbo/sync` (equipe autorizada) força a atualização na hora; `GET /api/admin/arbo` mostra o total e o horário da última sincronização.
 - A Arbo não informa a periodicidade do IPTU, então o valor aparece sem "/mês" ou "/ano".

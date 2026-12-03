@@ -1,23 +1,28 @@
 import seed from './property-seed.json';
 import { fromLegacy, sanitize, validate, toPublic } from '../public/admin/model.js';
-import { arboCatalog, configured as arboConfigured } from './arbo';
+import { arboReady, arboList, arboDetail, arboStatus, syncArbo, configured as arboConfigured } from './arbo';
 const base=seed.map(fromLegacy);
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export function authorized(request:Request,env:any){const id=request.headers.get('oai-authenticated-user-id');const email=request.headers.get('oai-authenticated-user-email')?.toLowerCase();const list=String(env.TORRE_ADMIN_EMAILS||'').toLowerCase().split(',').map((s:string)=>s.trim()).filter(Boolean);return id&&email&&list.includes(email)?{id,email}:null;}
 async function all(env:any){if(!env.DB)throw new Error('storage');const {results}=await env.DB.prepare('SELECT data, revision, updated_at FROM properties').all();const map=new Map(base.map((p:any)=>[p.id,p]));for(const row of results)map.set(JSON.parse(row.data).id,{...JSON.parse(row.data),revision:row.revision,updatedAt:row.updated_at});return [...map.values()] as any[];}
+async function panelRows(env:any){const {results}=await env.DB.prepare('SELECT data FROM properties').all();return results.map((r:any)=>JSON.parse(r.data)) as any[];}
 async function readJSON(request:Request){if(Number(request.headers.get('content-length'))>180000)throw new Error('too_large');const raw=await request.text();if(raw.length>180000)throw new Error('too_large');return JSON.parse(raw);}
-export async function handleAPI(request:Request,env:any){const url=new URL(request.url),path=url.pathname;const who=authorized(request,env);const mutation=!['GET','HEAD'].includes(request.method);
+export async function handleAPI(request:Request,env:any,background?:(work:Promise<unknown>)=>void){const url=new URL(request.url),path=url.pathname;const who=authorized(request,env);const mutation=!['GET','HEAD'].includes(request.method);
 if(mutation&&request.headers.get('origin')!==url.origin)return json({error:'Origem não autorizada.'},403);
 if(path==='/api/admin/me')return json({authenticated:!!request.headers.get('oai-authenticated-user-id'),authorized:!!who,configured:!!String(env.TORRE_ADMIN_EMAILS||'').trim(),email:who?.email||null});
 if(path.startsWith('/api/admin/')&&!who)return json({error:'Acesso restrito à equipe autorizada.'},request.headers.get('oai-authenticated-user-id')?403:401);
 try{
 if(path==='/api/catalog'&&request.method==='GET'){
 // Com a Arbo configurada, ela é a fonte principal. Um cadastro do painel com o mesmo código tem prioridade (publicado substitui; pausado/arquivado oculta).
-const arbo=await arboCatalog(env);if(!arbo)return json((await all(env)).filter(p=>p.status==='published').map(toPublic));
-const {results}=await env.DB.prepare('SELECT data FROM properties').all();const panel=results.map((r:any)=>JSON.parse(r.data));const codes=new Set(panel.map((p:any)=>p.code));
-return json([...arbo.items.filter((p:any)=>!codes.has(p.code)),...panel.filter((p:any)=>p.status==='published').map(toPublic)]);}
-if(path==='/api/admin/arbo'&&request.method==='GET'){const {results}=await env.DB.prepare('SELECT COUNT(*) AS total, MAX(synced_at) AS synced_at FROM arbo_properties').all();return json({configured:arboConfigured(env),total:results[0]?.total||0,syncedAt:results[0]?.synced_at||null});}
-if(path==='/api/admin/arbo/sync'&&request.method==='POST'){if(!arboConfigured(env))return json({error:'Integração com a Arbo não configurada.'},409);try{const r=await arboCatalog(env,{force:true});return json({total:r!.items.length,syncedAt:new Date(r!.syncedAt).toISOString()});}catch(e){const m=e instanceof Error?e.message:'';return json({error:/arbo_http_40[13]/.test(m)?'A Arbo recusou o token. Confira a integração "API Imóveis" no CRM.':'Não foi possível consultar a Arbo agora. O catálogo anterior foi mantido.'},502);}}
+if(!await arboReady(env,background))return json((await all(env)).filter(p=>p.status==='published').map(toPublic));
+const panel=await panelRows(env);const codes=new Set(panel.map((p:any)=>p.code));
+return json([...(await arboList(env)).filter((p:any)=>!codes.has(p.code)),...panel.filter((p:any)=>p.status==='published').map(toPublic)]);}
+if(/^\/api\/catalog\/[^/]+$/.test(path)&&request.method==='GET'){
+const id=decodeURIComponent(path.split('/').pop()!);const own=(await panelRows(env)).find((p:any)=>p.id===id||p.code===id);
+if(own)return own.status==='published'?json(toPublic(own)):json({error:'Imóvel indisponível.'},404);
+const p=arboConfigured(env)?await arboDetail(env,id):null;return p?json(p):json({error:'Imóvel indisponível.'},404);}
+if(path==='/api/admin/arbo'&&request.method==='GET')return json(await arboStatus(env));
+if(path==='/api/admin/arbo/sync'&&request.method==='POST'){if(!arboConfigured(env))return json({error:'Integração com a Arbo não configurada.'},409);try{const total=await syncArbo(env);return json({total,syncedAt:(await arboStatus(env)).syncedAt});}catch(e){const m=e instanceof Error?e.message:'';return json({error:/arbo_http_40[13]/.test(m)?'A Arbo recusou o token. Confira a integração "API Imóveis" no CRM.':'Não foi possível consultar a Arbo agora. O catálogo anterior foi mantido.'},502);}}
 if(path==='/api/admin/properties'&&request.method==='GET')return json(await all(env));
 if(path==='/api/admin/audit'&&request.method==='GET'){const {results}=await env.DB.prepare('SELECT property_id,action,created_at FROM audit ORDER BY created_at DESC LIMIT 30').all();return json(results);}
 if(path==='/api/admin/properties'&&request.method==='POST'||/^\/api\/admin\/properties\/[^/]+$/.test(path)&&request.method==='PUT'){

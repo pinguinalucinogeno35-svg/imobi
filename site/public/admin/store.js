@@ -82,3 +82,9 @@ export async function loadCatalog() {
   if (!response.ok) throw new Error('Catálogo temporariamente indisponível.');
   return response.json();
 }
+// Ficha completa de um imóvel cuja listagem veio resumida (catálogo do CRM).
+export async function loadProperty(id) {
+  const response=await fetch(siteURL('/api/catalog/'+encodeURIComponent(id)));
+  if (!response.ok) throw new Error('Imóvel indisponível.');
+  return response.json();
+}

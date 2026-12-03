@@ -29,6 +29,7 @@ test('endereço exato, coordenadas, corretor e proprietário não são divulgado
 test('finalidades, preços ausentes e imóveis não publicados',()=>{
   const venda=arboToPublic(imovel({finalidade:'Venda',valor_venda:0,valor_aluguel:9999}));
   assert.deepEqual(venda.modes,['venda']);assert.equal(venda.price,null);assert.equal(venda.rentPrice,null);
+  const emp=arboToPublic(imovel({finalidade:'Venda',valor_venda:null,emp_fields:{emp_preco_min:295068.66}}));assert.equal(emp.salePrice,295068.66);assert.equal(emp.priceFrom,true);assert.equal(arboToPublic(imovel()).priceFrom,false);
   const loc=arboToPublic(imovel({finalidade:'Locação',titulo:null,area_privativa:null}));
   assert.equal(loc.mode,'locacao');assert.equal(loc.price,2550);assert.equal(loc.areaKind,'total');assert.match(loc.title,/Apartamento para alugar, Zona Sul, Ilhéus/);
   assert.equal(arboToPublic(imovel({publicado:false})),null);assert.equal(arboToPublic(imovel({ativo:false})),null);
@@ -51,14 +52,30 @@ const call=(path,method='GET',headers={},body)=>handleAPI(new Request('https://t
 const catalog=async()=>(await call('/api/catalog')).json();
 const realFetch=globalThis.fetch;globalThis.fetch=arbo.fetch;test.after(()=>{globalThis.fetch=realFetch;});
 
-test('catálogo público passa a vir da Arbo e fica em cache',async()=>{
+test('catálogo público passa a vir da Arbo, resumido, e fica em cache',async()=>{
   resetArboThrottle();arbo.calls=0;const list=await catalog();assert.deepEqual(list.map(p=>p.code),['AP0001_TORRI','CA0002_TORRI','CA0194_TORRI']);
-  assert.equal(list.find(p=>p.code==='CA0194_TORRI').source,'arbo','o imóvel da Arbo substitui o da base inicial');
+  const item=list.find(p=>p.code==='CA0194_TORRI');assert.equal(item.source,'arbo','o imóvel da Arbo substitui o da base inicial');
+  assert.equal(item.partial,true);assert.equal(item.description,undefined);assert.equal(item.images.length,1);
   const before=arbo.calls;assert.equal((await catalog()).length,3);assert.equal(arbo.calls,before,'segunda leitura usa a cópia local');
+});
+test('ficha completa é servida por imóvel',async()=>{
+  const r=await call('/api/catalog/CA0194_TORRI');assert.equal(r.status,200);const p=await r.json();
+  assert.equal(p.images.length,2);assert.match(p.description,/3 dormitórios/);assert.equal(p.partial,undefined);
+  assert.equal((await call('/api/catalog/NAO-EXISTE')).status,404);
+});
+test('cópia vencida é servida na hora e atualizada em segundo plano',async()=>{
+  sql.exec("UPDATE arbo_properties SET synced_at='2020-01-01T00:00:00.000Z'");resetArboThrottle();stock.push(imovel({codigo:'TE0003_TORRI',categoria:'Terreno',finalidade:'Venda'}));
+  const jobs=[];const r=await handleAPI(new Request('https://torre.test/api/catalog'),env,w=>jobs.push(w));
+  assert.equal((await r.json()).length,3,'responde com a cópia existente');assert.equal(jobs.length,1);await Promise.all(jobs);
+  assert.equal((await catalog()).length,4,'a atualização entra na leitura seguinte');
 });
 test('se a Arbo cair, o site mantém a última cópia boa',async()=>{
   sql.exec("UPDATE arbo_properties SET synced_at='2020-01-01T00:00:00.000Z'");resetArboThrottle();arbo.down=true;
-  try{assert.equal((await catalog()).length,3);}finally{arbo.down=false;}
+  try{assert.equal((await catalog()).length,4);}finally{arbo.down=false;}
+});
+test('imóvel removido do CRM sai do site na sincronização seguinte',async()=>{
+  stock.pop();resetArboThrottle();const r=await call('/api/admin/arbo/sync','POST',staff);assert.equal(r.status,200);assert.equal((await r.json()).total,3);
+  assert.equal((await catalog()).length,3);assert.equal((await call('/api/catalog/TE0003_TORRI')).status,404);
 });
 test('sem token configurado, o site segue com a base inicial',async()=>{
   const r=await handleAPI(new Request('https://torre.test/api/catalog'),{...env,ARBO_API_TOKEN:''});assert.equal((await r.json()).length,7);
@@ -66,13 +83,11 @@ test('sem token configurado, o site segue com a base inicial',async()=>{
 test('painel tem prioridade: pausar oculta um imóvel da Arbo',async()=>{
   const data={id:'x1',code:'CA0002_TORRI',status:'paused',title:'Pausado pela equipe'};
   sql.prepare('INSERT INTO properties (id,code,status,data,revision,updated_at,updated_by) VALUES (?,?,?,?,?,?,?)').run('x1','CA0002_TORRI','paused',JSON.stringify(data),1,'2026-01-01','t');
-  assert.deepEqual((await catalog()).map(p=>p.code),['AP0001_TORRI','CA0194_TORRI']);
+  assert.deepEqual((await catalog()).map(p=>p.code),['AP0001_TORRI','CA0194_TORRI']);assert.equal((await call('/api/catalog/CA0002_TORRI')).status,404);
 });
 test('sincronização manual é restrita à equipe e informa erro de token',async()=>{
   assert.equal((await call('/api/admin/arbo/sync','POST',{Origin:'https://torre.test'})).status,401);
-  stock.push(imovel({codigo:'TE0003_TORRI',categoria:'Terreno',finalidade:'Venda'}));
-  const ok=await call('/api/admin/arbo/sync','POST',staff);assert.equal(ok.status,200);assert.equal((await ok.json()).total,4);
-  assert.equal((await (await call('/api/admin/arbo','GET',staff)).json()).total,4);
-  const bad=await handleAPI(new Request('https://torre.test/api/admin/arbo/sync',{method:'POST',headers:staff}),{...env,ARBO_API_TOKEN:'errado'});assert.equal(bad.status,502);assert.match((await bad.json()).error,/recusou o token/);
-  assert.equal((await catalog()).length,3,'falha na sincronização não apaga o catálogo');
+  assert.equal((await (await call('/api/admin/arbo','GET',staff)).json()).total,3);
+  resetArboThrottle();const bad=await handleAPI(new Request('https://torre.test/api/admin/arbo/sync',{method:'POST',headers:staff}),{...env,ARBO_API_TOKEN:'errado'});assert.equal(bad.status,502);assert.match((await bad.json()).error,/recusou o token/);
+  assert.equal((await catalog()).length,2,'falha na sincronização não apaga o catálogo');
 });

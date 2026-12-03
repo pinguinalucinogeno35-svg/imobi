@@ -3,4 +3,4 @@ export const properties=sqliteTable("properties",{id:text("id").primaryKey(),cod
 export const media=sqliteTable("media",{id:text("id").primaryKey(),mime:text("mime").notNull(),size:integer("size").notNull(),createdBy:text("created_by").notNull(),createdAt:text("created_at").notNull()});
 export const audit=sqliteTable("audit",{id:text("id").primaryKey(),propertyId:text("property_id").notNull(),action:text("action").notNull(),actor:text("actor").notNull(),createdAt:text("created_at").notNull()});
 
-export const arboProperties=sqliteTable("arbo_properties",{code:text("code").primaryKey(),position:integer("position").notNull(),data:text("data").notNull(),syncedAt:text("synced_at").notNull()});
+export const arboProperties=sqliteTable("arbo_properties",{code:text("code").primaryKey(),position:integer("position").notNull(),summary:text("summary").notNull(),data:text("data").notNull(),syncedAt:text("synced_at").notNull()});
