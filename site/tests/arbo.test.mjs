@@ -103,3 +103,23 @@ test('descrição preserva sites e e-mails',async()=>{
   const t='Veja em www.torre.com.br ou contato@torre.com.br. Visite!';
   assert.equal(tidyDescription(t),t);
 });
+
+const lead={name:' Maria  Teste ',phone:'(73) 99999-0000',email:'Maria@Example.com',time:'Tarde',channel:'WhatsApp',deal:'Comprar',message:'Aceita financiamento?',consent:true,code:'ap0042_torri'};
+const post=(body,e=env,headers={})=>handleAPI(new Request('https://torre.test/api/leads',{method:'POST',headers:{origin:'https://torre.test','content-type':'application/json',...headers},body:JSON.stringify(body)}),e);
+test('lead do site vai para o CRM no formato da Arbo, com o token só no servidor',async()=>{
+  const sent=[];const real=globalThis.fetch;globalThis.fetch=async(url,init)=>{sent.push({url:String(url),init});return Response.json({ok:true});};
+  try{
+    const r=await post(lead,{...env,ARBO_LEADS_TOKEN:' token-leads '},{'cf-connecting-ip':'1.1.1.1'});assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true});
+    assert.equal(sent.length,1);assert.match(sent[0].url,/production\/cliente$/);assert.equal(sent[0].init.headers.Authorization,'token-leads');
+    const body=JSON.parse(sent[0].init.body);
+    assert.deepEqual(body,{codigo_anuncio:'AP0042_TORRI',cliente:'Maria Teste',telefone:'73999990000',email:'maria@example.com',midia:'Site Torre (torre.test)',comentarioLead:'Melhor horário para contato: Tarde\nMeio de contato ideal: WhatsApp\nNegócio que procura: Comprar\nMensagem: Aceita financiamento?',forcewhatsapp:true});
+    const invalid=await post({...lead,email:'x',consent:false},{...env,ARBO_LEADS_TOKEN:'t'});assert.equal(invalid.status,422);assert.deepEqual(Object.keys((await invalid.json()).fields).sort(),['consent','email']);
+    const bot=await post({...lead,website:'spam'},{...env,ARBO_LEADS_TOKEN:'t'});assert.equal(bot.status,200);
+    assert.equal(sent.length,1);
+    const off=await post(lead,{...env,ARBO_LEADS_TOKEN:''});assert.equal(off.status,503);assert.equal((await off.json()).fallback,true);
+    const cross=await handleAPI(new Request('https://torre.test/api/leads',{method:'POST',headers:{origin:'https://outro.test'},body:JSON.stringify(lead)}),{...env,ARBO_LEADS_TOKEN:'t'});assert.equal(cross.status,403);
+    globalThis.fetch=async()=>new Response('no',{status:403});
+    const down=await post(lead,{...env,ARBO_LEADS_TOKEN:'t'},{'cf-connecting-ip':'2.2.2.2'});assert.equal(down.status,502);assert.equal((await down.json()).fallback,true);
+    globalThis.fetch=async()=>Response.json({ok:true});let last;for(let i=0;i<6;i++)last=await post(lead,{...env,ARBO_LEADS_TOKEN:'t'},{'cf-connecting-ip':'3.3.3.3'});assert.equal(last.status,429);
+  }finally{globalThis.fetch=real;}
+});

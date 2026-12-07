@@ -1,4 +1,5 @@
 import seed from './property-seed.json';
+import {sendLead} from './arbo-leads';
 import { fromLegacy, sanitize, validate, toPublic } from '../public/admin/model.js';
 import { arboReady, arboList, arboDetail, arboStatus, syncArbo, configured as arboConfigured } from './arbo';
 const base=seed.map(fromLegacy);
@@ -21,6 +22,7 @@ if(/^\/api\/catalog\/[^/]+$/.test(path)&&request.method==='GET'){
 const id=decodeURIComponent(path.split('/').pop()!);const own=(await panelRows(env)).find((p:any)=>p.id===id||p.code===id);
 if(own)return own.status==='published'?json(toPublic(own)):json({error:'Imóvel indisponível.'},404);
 const p=arboConfigured(env)?await arboDetail(env,id):null;return p?json(p):json({error:'Imóvel indisponível.'},404);}
+if(path==='/api/leads'&&request.method==='POST'){let input:any;try{input=await readJSON(request);}catch{return json({error:'Dados inválidos.'},400);}const r=await sendLead(env,input,url.host,request.headers.get('cf-connecting-ip')||'desconhecido');return json(r.body,r.status);}
 if(path==='/api/admin/arbo'&&request.method==='GET')return json(await arboStatus(env));
 if(path==='/api/admin/arbo/sync'&&request.method==='POST'){if(!arboConfigured(env))return json({error:'Integração com a Arbo não configurada.'},409);try{const total=await syncArbo(env);return json({total,syncedAt:(await arboStatus(env)).syncedAt});}catch(e){const m=e instanceof Error?e.message:'';return json({error:/arbo_http_40[13]/.test(m)?'A Arbo recusou o token. Confira a integração "API Imóveis" no CRM.':'Não foi possível consultar a Arbo agora. O catálogo anterior foi mantido.'},502);}}
 if(path==='/api/admin/properties'&&request.method==='GET')return json(await all(env));

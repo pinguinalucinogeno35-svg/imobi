@@ -37,6 +37,7 @@ CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run deploy:cloudflare
 
 O script `scripts/cloudflare-deploy.mjs` faz o build, cria o banco D1 `torre-site-db` se não existir, aplica as migrações de `drizzle/` e publica o Worker `torre-site`. O token da Cloudflare precisa das permissões **Workers Scripts: Edit** e **D1: Edit** na conta.
 
+- Cadastre também `ARBO_LEADS_TOKEN` como **Secret** para o formulário de interesse enviar os contatos ao CRM (`lib/arbo-leads.ts`). O site só repassa o contato; nada é gravado no banco.
 - Depois da primeira publicação, cadastre `ARBO_API_TOKEN` como **Secret** do Worker (painel da Cloudflare → Workers → torre-site → Settings → Variables and Secrets). As publicações seguintes preservam esse segredo.
 - Um gatilho agendado (cron) sincroniza os imóveis da Arbo a cada 30 minutos.
 - O painel `/admin` fica **bloqueado** nesta hospedagem: o Worker descarta os cabeçalhos `oai-*`, que fora da plataforma Sites poderiam ser forjados por qualquer visitante. Para reativá-lo é preciso um login próprio (por exemplo, Cloudflare Access). O armazenamento de fotos (R2) não é configurado.
@@ -68,6 +69,7 @@ O catálogo lê os imóveis da **API Imóveis** da Arbo ([documentação](https:
 | Variável de ambiente (servidor) | Função |
 | --- | --- |
 | `ARBO_API_TOKEN` | Token da integração "API Imóveis" criada no CRM em Integrações. Configure como segredo; nunca no JavaScript público. Sem ele, o site segue com a base inicial e o painel. |
+| `ARBO_LEADS_TOKEN` | Token de uma integração do tipo **Zapier** criada no CRM (Preferências → Integrações). Com ele, o formulário de interesse da ficha do imóvel cria o lead no CRM ([documentação](https://imobiliarias.superlogica.com/hc/pt-br/articles/41461644285335)). Configure como segredo. Sem ele, o formulário oferece o envio pelo WhatsApp. |
 | `ARBO_CACHE_MINUTES` | Opcional. Intervalo de atualização do catálogo (padrão 30 minutos). |
 | `ARBO_API_URL` | Opcional. Endereço da API (padrão `https://app-integracao.arboimoveis.com/api`). |
 
