@@ -35,3 +35,6 @@ if(matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matche
 document.addEventListener('error',e=>{const img=e.target;if(!(img instanceof HTMLImageElement)||!img.closest('.cardimage'))return;if(img.dataset.cover){const next=img.dataset.cover;delete img.dataset.cover;img.src=next;return;}img.closest('.cardimage').classList.add('noimg');},true);
 
 document.addEventListener('click',e=>{if(e.target.closest('[data-privacy]')){e.preventDefault();$('#privacydialog').showModal();}});
+
+// Quem pediu menos movimento no aparelho vê o vídeo da sala parado, com controles para tocar se quiser.
+if(matchMedia('(prefers-reduced-motion:reduce)').matches)document.querySelectorAll('.storyphoto video').forEach(v=>{v.removeAttribute('autoplay');v.pause();v.controls=true;});
